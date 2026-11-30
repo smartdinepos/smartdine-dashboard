@@ -9,13 +9,15 @@ import {
   QuestionCircleOutlined,
   MenuFoldOutlined,
   GroupOutlined,
-  TagsOutlined
+  TagsOutlined,
+  SyncOutlined,
+  FileTextOutlined
 } from '@ant-design/icons';
 import { useLocation, Link } from 'react-router-dom';
 
 const { Text } = Typography;
 
-export default function SidebarNav ({
+export default function SidebarNav({
   rid,
   collapsed,
   onToggle,
@@ -31,6 +33,8 @@ export default function SidebarNav ({
 
   const items = [
     { key: `${base}/menu`, icon: <AppstoreOutlined />, label: <Link to={`${base}/menu`} state={navState}>Menu</Link> },
+    { key: `${base}/menu-sync`, icon: <SyncOutlined />, label: <Link to={`${base}/menu-sync`} state={navState}>Menu Sync</Link> },
+    { key: `${base}/menu-item-drafts`, icon: <FileTextOutlined />, label: <Link to={`${base}/menu-item-drafts`} state={navState}>Menu Item Drafts</Link> },
     { key: `${base}/category-groups`, icon: <GroupOutlined />, label: <Link to={`${base}/category-groups`} state={navState}>Category Groups</Link> },
     { key: `${base}/categories`, icon: <TagsOutlined />, label: <Link to={`${base}/categories`} state={navState}>Categories</Link> },
     { key: `${base}/upsell`, icon: <RiseOutlined />, label: <Link to={`${base}/upsell`} state={navState}>Combos</Link> },
@@ -41,7 +45,10 @@ export default function SidebarNav ({
     { key: `${base}/help`, icon: <QuestionCircleOutlined />, label: <Link to={`${base}/help`} state={navState}>Help</Link> }
   ];
 
-  const selected = items.map(i => i.key).find(k => pathname.startsWith(k)) ?? `${base}/menu`;
+  const selected =
+    items
+      .map(i => i.key)
+      .find(k => pathname === k || pathname.startsWith(`${k}/`)) ?? `${base}/menu`;
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
