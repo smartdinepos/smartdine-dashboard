@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   Card,
@@ -19,6 +19,7 @@ import {
   Collapse,
   Modal,
   Form,
+  Progress,
   message
 } from 'antd';
 import {
@@ -27,12 +28,20 @@ import {
   EditOutlined,
   CloseOutlined,
   ReloadOutlined,
-  PlusOutlined
+  PlusOutlined,
+  ThunderboltOutlined,
+  SyncOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  ClockCircleOutlined
 } from '@ant-design/icons';
 import {
   useMenuItemDrafts,
   useApproveMenuItemDraft,
   useDiscardMenuItemDraft,
+  useRunItemPipeline,
+  usePipelineJobs,
+  isJobActive,
   getDraftId
 } from '../../../hooks/useMenuPipeline';
 import { useCategories, useCreateCategory } from '../../../hooks/useCategories';
@@ -52,6 +61,84 @@ const CONFIDENCE_COLORS = {
   low: 'red'
 };
 
+const PIPELINE_STAGES = ['enrichment', 'categorization', 'guest-capacity'];
+
+const STAGE_LABELS = {
+  enrichment: 'Enrichment',
+  categorization: 'Categorization',
+  'guest-capacity': 'Guest Capacity'
+};
+
+function getStageStatusTag (status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'completed') return <Tag color='success' icon={<CheckCircleOutlined />}>Completed</Tag>;
+  if (s === 'failed') return <Tag color='error' icon={<CloseCircleOutlined />}>Failed</Tag>;
+  if (s === 'active' || s === 'processing') {
+    return <Tag color='processing' icon={<SyncOutlined spin />}>Processing</Tag>;
+  }
+  if (s === 'queued' || s === 'waiting') {
+    return <Tag color='default' icon={<ClockCircleOutlined />}>Queued</Tag>;
+  }
+  return <Tag color='default'>Pending</Tag>;
+}
+
+function getLatestItemRun (draft, pipelineJobs) {
+  if (!Array.isArray(pipelineJobs) || pipelineJobs.length === 0) return null;
+  const draftId = String(getDraftId(draft));
+  const posId = draft.posId || draft.posItemId ? String(draft.posId || draft.posItemId) : null;
+
+  const matching = pipelineJobs.filter((job) => {
+    const posIds = job?.params?.menuItemPosIds;
+    const itemIds = job?.params?.menuItemIds;
+    if (posId && Array.isArray(posIds) && posIds.length === 1 && String(posIds[0]) === posId) {
+      return true;
+    }
+    if (Array.isArray(itemIds) && itemIds.length === 1 && String(itemIds[0]) === draftId) {
+      return true;
+    }
+    return false;
+  });
+
+  if (matching.length === 0) return null;
+
+  // Group by flowId (or createdAt fallback) and pick the latest run
+  const byRunKey = new Map();
+  for (const job of matching) {
+    const key = String(
+      job.flowId || job.flow_id || job.createdAt || job.startedAt || job.id || ''
+    );
+    if (!byRunKey.has(key)) byRunKey.set(key, []);
+    byRunKey.get(key).push(job);
+  }
+
+  let latestKey = null;
+  let latestMs = -1;
+  for (const [key, jobs] of byRunKey.entries()) {
+    const ms = new Date(jobs[0]?.createdAt || jobs[0]?.startedAt || 0).getTime() || 0;
+    if (ms >= latestMs) {
+      latestMs = ms;
+      latestKey = key;
+    }
+  }
+
+  const runJobs = byRunKey.get(latestKey) || [];
+  const stages = {};
+  for (const j of runJobs) {
+    const stage = j?.params?.stage || j?.stage;
+    if (stage) stages[stage] = j;
+  }
+
+  return {
+    key: latestKey,
+    stages,
+    isActive: runJobs.some(isJobActive),
+    hasFailed: runJobs.some((j) => String(j.status || '').toLowerCase() === 'failed'),
+    isCompleted:
+      runJobs.length > 0 &&
+      PIPELINE_STAGES.every((s) => String(stages[s]?.status || '').toLowerCase() === 'completed')
+  };
+}
+
 function DraftCard ({
   draft,
   categoryMap,
@@ -59,8 +146,12 @@ function DraftCard ({
   onApprove,
   onDiscard,
   onAddCategory,
+  onFetchAI,
+  itemRun,
+  showRunProgress,
   isApproving,
-  isDiscarding
+  isDiscarding,
+  isFetchingAI
 }) {
   const draftId = getDraftId(draft);
   const [editing, setEditing] = useState(false);
@@ -99,12 +190,7 @@ function DraftCard ({
       description,
       ...(categoryId ? { categoryId } : {}),
       ...(servingsPerGuest != null
-        ? {
-            guestCapacity: {
-              ...(draft.guestCapacity || {}),
-              servingsPerGuest: Number(servingsPerGuest)
-            }
-          }
+        ? { guestCapacity: Number(servingsPerGuest) }
         : {}),
       ...(Array.isArray(draft.variations) && draft.variations.length > 0
         ? { variations }
@@ -152,13 +238,27 @@ function DraftCard ({
         )
       }
       extra={
-        <Space>
+        <Space wrap>
+          <Button
+            size='small'
+            icon={<ThunderboltOutlined />}
+            loading={isFetchingAI || itemRun?.isActive}
+            disabled={isApproving || isDiscarding}
+            style={{
+              color: '#389e0d',
+              borderColor: '#95de64',
+              backgroundColor: '#f6ffed'
+            }}
+            onClick={() => onFetchAI(draft)}
+          >
+            {itemRun?.isActive ? 'Regenerating…' : 'Regenerate AI'}
+          </Button>
           {!editing ? (
             <Button
               size='small'
               icon={<EditOutlined />}
               onClick={startEdit}
-              disabled={isApproving || isDiscarding}
+              disabled={isApproving || isDiscarding || isFetchingAI}
             >
               Edit
             </Button>
@@ -167,7 +267,7 @@ function DraftCard ({
               size='small'
               icon={<CloseOutlined />}
               onClick={cancelEdit}
-              disabled={isApproving || isDiscarding}
+              disabled={isApproving || isDiscarding || isFetchingAI}
             >
               Cancel
             </Button>
@@ -177,7 +277,7 @@ function DraftCard ({
             size='small'
             icon={<CheckOutlined />}
             loading={isApproving}
-            disabled={isDiscarding}
+            disabled={isDiscarding || isFetchingAI}
             onClick={handleApproveClick}
           >
             {editing ? 'Save & Approve' : 'Approve'}
@@ -194,7 +294,7 @@ function DraftCard ({
               size='small'
               icon={<DeleteOutlined />}
               loading={isDiscarding}
-              disabled={isApproving}
+              disabled={isApproving || isFetchingAI}
             >
               Discard
             </Button>
@@ -202,6 +302,82 @@ function DraftCard ({
         </Space>
       }
     >
+      {/* Inline AI Regeneration Progress */}
+      {itemRun && (itemRun.isActive || showRunProgress) && (
+        <div
+          style={{
+            marginBottom: 14,
+            padding: '10px 12px',
+            borderRadius: 8,
+            border: '1px solid #d9f7be',
+            backgroundColor: itemRun.hasFailed ? '#fff2f0' : '#f6ffed'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text strong style={{ fontSize: 13 }}>
+              {itemRun.isActive
+                ? 'AI Regeneration in Progress…'
+                : itemRun.hasFailed
+                  ? 'AI Regeneration Failed'
+                  : 'AI Regeneration Completed'}
+            </Text>
+          </div>
+          <Row gutter={[12, 8]}>
+            {PIPELINE_STAGES.map((stageKey) => {
+              const job = itemRun.stages[stageKey];
+              const status = String(job?.status || 'pending').toLowerCase();
+              const processed = Number(job?.progress?.processed ?? 0);
+              const total = Number(job?.progress?.total ?? 0);
+              const percent =
+                total > 0
+                  ? Math.round((processed / total) * 100)
+                  : status === 'completed'
+                    ? 100
+                    : 0;
+              return (
+                <Col xs={24} sm={8} key={stageKey}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      background: '#fff',
+                      border: '1px solid #f0f0f0'
+                    }}
+                  >
+                    <Progress
+                      type='circle'
+                      size={36}
+                      percent={percent}
+                      status={
+                        status === 'failed'
+                          ? 'exception'
+                          : status === 'completed'
+                            ? 'success'
+                            : isJobActive(job)
+                              ? 'active'
+                              : 'normal'
+                      }
+                      format={() => (
+                        <span style={{ fontSize: 10 }}>{percent}%</span>
+                      )}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <Text strong style={{ fontSize: 12, display: 'block' }}>
+                        {STAGE_LABELS[stageKey]}
+                      </Text>
+                      {getStageStatusTag(job?.status)}
+                    </div>
+                  </div>
+                </Col>
+              );
+            })}
+          </Row>
+        </div>
+      )}
+
       {/* Description */}
       <div style={{ marginBottom: 12 }}>
         <Text type='secondary' style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
@@ -401,11 +577,33 @@ export default function MenuItemDraftsPage () {
     refetch
   } = useMenuItemDrafts(rid);
 
+  const { data: pipelineJobs = [] } = usePipelineJobs(rid);
   const { data: categories = [] } = useCategories(rid);
 
   const approveMutation = useApproveMenuItemDraft(rid);
   const discardMutation = useDiscardMenuItemDraft(rid);
+  const runItemPipelineMutation = useRunItemPipeline(rid);
   const createCategoryMutation = useCreateCategory();
+
+  const [trackedDraftIds, setTrackedDraftIds] = useState({});
+  const hadActiveItemJobRef = useRef(false);
+
+  const hasActiveSingleItemJob = useMemo(
+    () =>
+      pipelineJobs.some(
+        (j) =>
+          isJobActive(j) &&
+          (j?.params?.menuItemPosIds?.length === 1 || j?.params?.menuItemIds?.length === 1)
+      ),
+    [pipelineJobs]
+  );
+
+  useEffect(() => {
+    if (hadActiveItemJobRef.current && !hasActiveSingleItemJob) {
+      refetch();
+    }
+    hadActiveItemJobRef.current = hasActiveSingleItemJob;
+  }, [hasActiveSingleItemJob, refetch]);
 
   const { categoryMap, categoryOptions, parentCategoryOptions } = useMemo(() => {
     const map = new Map();
@@ -473,6 +671,26 @@ export default function MenuItemDraftsPage () {
       message.success('Draft discarded');
     } catch (err) {
       const errMsg = err?.response?.data?.message || err?.message || 'Failed to discard draft';
+      message.error(errMsg);
+    } finally {
+      setBusyDraftId(null);
+    }
+  };
+
+  const handleFetchAI = async (draft) => {
+    const draftId = getDraftId(draft);
+    const posId = draft.posId || draft.posItemId;
+    const payload = {
+      ...(posId ? { menuItemPosIds: [String(posId)] } : { menuItemIds: [String(draftId)] }),
+      stages: ['enrichment', 'categorization', 'guest-capacity']
+    };
+    setBusyDraftId(draftId);
+    setTrackedDraftIds((prev) => ({ ...prev, [String(draftId)]: true }));
+    try {
+      await runItemPipelineMutation.mutateAsync(payload);
+      message.success('AI regeneration started');
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.message || 'Failed to queue AI job';
       message.error(errMsg);
     } finally {
       setBusyDraftId(null);
@@ -598,6 +816,7 @@ export default function MenuItemDraftsPage () {
             children: group.drafts.map((draft) => {
               const draftId = getDraftId(draft);
               const isBusy = String(busyDraftId) === String(draftId);
+              const itemRun = getLatestItemRun(draft, pipelineJobs);
               return (
                 <DraftCard
                   key={draftId}
@@ -606,6 +825,9 @@ export default function MenuItemDraftsPage () {
                   categoryOptions={categoryOptions}
                   onApprove={handleApprove}
                   onDiscard={handleDiscard}
+                  onFetchAI={handleFetchAI}
+                  itemRun={itemRun}
+                  showRunProgress={Boolean(trackedDraftIds[String(draftId)])}
                   onAddCategory={(cb) => {
                     onCategoryCreatedRef.current = cb;
                     categoryForm.resetFields();
@@ -613,6 +835,7 @@ export default function MenuItemDraftsPage () {
                   }}
                   isApproving={isBusy && approveMutation.isPending}
                   isDiscarding={isBusy && discardMutation.isPending}
+                  isFetchingAI={isBusy && runItemPipelineMutation.isPending}
                 />
               );
             })

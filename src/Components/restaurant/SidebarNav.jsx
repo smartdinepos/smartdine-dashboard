@@ -11,7 +11,8 @@ import {
   GroupOutlined,
   TagsOutlined,
   SyncOutlined,
-  FileTextOutlined
+  FileTextOutlined,
+  LinkOutlined
 } from '@ant-design/icons';
 import { useLocation, Link } from 'react-router-dom';
 
@@ -31,10 +32,15 @@ export default function SidebarNav({
   const logoUrl = restaurant?.logoUrl;
   const base = `/restaurants/${rid}`;
 
-  const items = [
-    { key: `${base}/menu`, icon: <AppstoreOutlined />, label: <Link to={`${base}/menu`} state={navState}>Menu</Link> },
+  const draftChildren = [
     { key: `${base}/menu-sync`, icon: <SyncOutlined />, label: <Link to={`${base}/menu-sync`} state={navState}>Menu Sync</Link> },
     { key: `${base}/menu-item-drafts`, icon: <FileTextOutlined />, label: <Link to={`${base}/menu-item-drafts`} state={navState}>Menu Item Drafts</Link> },
+    { key: `${base}/category-pairings`, icon: <LinkOutlined />, label: <Link to={`${base}/category-pairings`} state={navState}>Category Pairings</Link> }
+  ];
+
+  const items = [
+    { key: `${base}/menu`, icon: <AppstoreOutlined />, label: <Link to={`${base}/menu`} state={navState}>Menu</Link> },
+    { key: 'draft', icon: <FileTextOutlined />, label: 'Draft', children: draftChildren },
     { key: `${base}/category-groups`, icon: <GroupOutlined />, label: <Link to={`${base}/category-groups`} state={navState}>Category Groups</Link> },
     { key: `${base}/categories`, icon: <TagsOutlined />, label: <Link to={`${base}/categories`} state={navState}>Categories</Link> },
     { key: `${base}/upsell`, icon: <RiseOutlined />, label: <Link to={`${base}/upsell`} state={navState}>Combos</Link> },
@@ -45,10 +51,9 @@ export default function SidebarNav({
     { key: `${base}/help`, icon: <QuestionCircleOutlined />, label: <Link to={`${base}/help`} state={navState}>Help</Link> }
   ];
 
+  const allKeys = items.flatMap(i => (i.children ? i.children.map(c => c.key) : [i.key]));
   const selected =
-    items
-      .map(i => i.key)
-      .find(k => pathname === k || pathname.startsWith(`${k}/`)) ?? `${base}/menu`;
+    allKeys.find(k => pathname === k || pathname.startsWith(`${k}/`)) ?? `${base}/menu`;
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -89,6 +94,8 @@ export default function SidebarNav({
       <Menu
         mode='inline'
         selectedKeys={[selected]}
+        openKeys={collapsed ? undefined : ['draft']}
+        expandIcon={() => null}
         items={items}
         style={{ borderRight: 0, flex: 1 }}
         inlineCollapsed={collapsed}

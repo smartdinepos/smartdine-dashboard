@@ -16,6 +16,7 @@ import CategoriesPage from './Components/restaurant/section/CategoriesPage.jsx';
 import CategoryEditPage from './Components/restaurant/section/CategoryEditPage.jsx';
 import MenuSyncPage from './Components/restaurant/section/MenuSyncPage.jsx';
 import MenuItemDraftsPage from './Components/restaurant/section/MenuItemDraftsPage.jsx';
+import CategoryPairingsPage from './Components/restaurant/section/CategoryPairingsPage.jsx';
 import 'antd/dist/reset.css';
 import './index.css';
 
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
       { path: 'menu', element: <MenuPage />, handle: { title: 'Menu Management' } },
       { path: 'menu-sync', element: <MenuSyncPage />, handle: { title: 'Menu Sync' } },
       { path: 'menu-item-drafts', element: <MenuItemDraftsPage />, handle: { title: 'Menu Item Drafts' } },
+      { path: 'category-pairings', element: <CategoryPairingsPage />, handle: { title: 'Category Pairings' } },
       { path: 'category-groups', element: <CategoryGroups />, handle: { title: 'Category Groups' } },
       { path: 'categories', element: <CategoriesPage />, handle: { title: 'Categories' } },
       { path: 'categories/:categoryId', element: <CategoryEditPage />, handle: { title: 'Edit Category' } },
