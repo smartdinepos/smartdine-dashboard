@@ -605,21 +605,42 @@ export default function MenuItemDraftsPage () {
     hadActiveItemJobRef.current = hasActiveSingleItemJob;
   }, [hasActiveSingleItemJob, refetch]);
 
-  const { categoryMap, categoryOptions, parentCategoryOptions } = useMemo(() => {
+  const { categoryMap, categoryOrderMap, categoryOptions, parentCategoryOptions } = useMemo(() => {
     const map = new Map();
+    const orderMap = new Map();
     const opts = [];
     const parentOpts = [];
-    for (const c of categories) {
+    const sortedCats = [...categories].sort((a, b) => {
+      const orderA = Number.isFinite(Number(a?.displayOrder))
+        ? Number(a.displayOrder)
+        : Number.MAX_SAFE_INTEGER;
+      const orderB = Number.isFinite(Number(b?.displayOrder))
+        ? Number(b.displayOrder)
+        : Number.MAX_SAFE_INTEGER;
+      if (orderA !== orderB) return orderA - orderB;
+      return String(a?.name || '').localeCompare(String(b?.name || ''));
+    });
+
+    for (const c of sortedCats) {
       const id = String(c._id || c.id || '');
       if (!id) continue;
       const label = c.name || id;
       map.set(id, label);
+      orderMap.set(
+        id,
+        Number.isFinite(Number(c?.displayOrder)) ? Number(c.displayOrder) : Number.MAX_SAFE_INTEGER
+      );
       opts.push({ value: id, label });
       if (c.type === 'parent') {
         parentOpts.push({ value: id, label });
       }
     }
-    return { categoryMap: map, categoryOptions: opts, parentCategoryOptions: parentOpts };
+    return {
+      categoryMap: map,
+      categoryOrderMap: orderMap,
+      categoryOptions: opts,
+      parentCategoryOptions: parentOpts
+    };
   }, [categories]);
 
   const groupedDrafts = useMemo(() => {
@@ -639,9 +660,12 @@ export default function MenuItemDraftsPage () {
     return Array.from(groups.values()).sort((a, b) => {
       if (a.key === '__uncategorized__') return 1;
       if (b.key === '__uncategorized__') return -1;
+      const orderA = categoryOrderMap.get(a.key) ?? Number.MAX_SAFE_INTEGER;
+      const orderB = categoryOrderMap.get(b.key) ?? Number.MAX_SAFE_INTEGER;
+      if (orderA !== orderB) return orderA - orderB;
       return a.label.localeCompare(b.label);
     });
-  }, [drafts, categoryMap]);
+  }, [drafts, categoryMap, categoryOrderMap]);
 
   const [activeCategoryKeys, setActiveCategoryKeys] = useState(null);
   const resolvedActiveKeys =
