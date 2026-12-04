@@ -1,9 +1,18 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Collapse, Row, Col, Card, Tag, Typography, Space, Button,
-  Skeleton, Empty, message
+  Skeleton, Empty, message, Select
 } from 'antd';
-import { EditOutlined } from '@ant-design/icons';
+import {
+  EditOutlined,
+  ArrowUpOutlined,
+  PictureOutlined,
+  VideoCameraOutlined,
+  StarFilled,
+  StarOutlined,
+  TrophyOutlined,
+  AppstoreOutlined
+} from '@ant-design/icons';
 import { useParams } from 'react-router-dom';
 import { useMenuItems, useUpdateMenuItem } from '../../../hooks/useMenuItems';
 import { useCategories } from '../../../hooks/useCategories';
@@ -65,6 +74,8 @@ export default function MenuPage() {
   const { mutateAsync: saveItem, isPending: saving } = useUpdateMenuItem(rid);
 
   const [editing, setEditing] = useState(null);
+  const [activeCategory, setActiveCategory] = useState(null);
+  const [showGoTop, setShowGoTop] = useState(false);
 
   const items = data?.items ?? [];
 
@@ -100,7 +111,7 @@ export default function MenuPage() {
         displayOrder: group.displayOrder,
         categoryName: group.categoryName,
         label: (
-          <div className='menu-cat-header'>
+          <div className='menu-cat-header' id={`cat-${key}`} style={{ scrollMarginTop: 120 }}>
             <span className='menu-cat-title'>{group.categoryName}</span>
           </div>
         ),
@@ -108,13 +119,28 @@ export default function MenuPage() {
           <Space direction='vertical' size={16} style={{ width: '100%' }}>
             {group.items.map((item) => {
               const thumb = getPrimaryMenuUrl(item.images);
+              const imgs = Array.isArray(item.images) ? item.images : [];
+              const menuImgsCount = imgs.filter(i => (i?.type === 'menu' || !i?.type) && i?.url).length;
+              const promoImgsCount = imgs.filter(i => i?.type === 'promo' && i?.url).length;
+              const videosCount = Array.isArray(item.videos) ? item.videos.filter(v => v && (typeof v === 'string' || v.url)).length : 0;
+              const isFeatured = Boolean(
+                item.isRestaurantPromoted ||
+                item.isRestaurantRecomended ||
+                item.isRestaurantRecommended ||
+                item.isRecomended ||
+                (item.featured && (item.featured.status === 'active' || item.featured.status === 'scheduled'))
+              );
+              const rank = item.smartDineRank ?? item.rank ?? null;
+              const comboCount = Array.isArray(item.comboItems) ? item.comboItems.length : 0;
+              const hasCombo = comboCount > 0;
+
               return (
                 <Card key={item._id} bodyStyle={{ padding: 16 }} style={{ borderRadius: 10 }}>
                   <Row gutter={16} align='middle'>
                     <Col xs={24} md={18}>
                       <Space size='small' style={{ marginBottom: 6, flexWrap: 'wrap' }}>
                         {(item.tags || []).map((t, i) => <TagPill key={i} text={t} />)}
-                        {(item.isRestaurantPromoted || item.isRestaurantRecomended || item.isRestaurantRecommended || item.isRecomended) && (
+                        {isFeatured && (
                           <PromotedTag />
                         )}
                       </Space>
@@ -186,6 +212,72 @@ export default function MenuPage() {
                       </div>
                     </Col>
                   </Row>
+
+                  {/* Card Footer: Media counts & metadata */}
+                  <div
+                    style={{
+                      marginTop: 14,
+                      paddingTop: 10,
+                      borderTop: '1px solid #f0f0f0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'flex-start',
+                      flexWrap: 'wrap',
+                      gap: 8
+                    }}
+                  >
+                    <Space size={6} wrap>
+                      <Tag
+                        icon={<PictureOutlined />}
+                        color={menuImgsCount > 0 ? 'blue' : 'default'}
+                        style={{ borderRadius: 12, fontSize: 12, padding: '1px 8px' }}
+                      >
+                        Menu Img: {menuImgsCount}
+                      </Tag>
+                      <Tag
+                        icon={<PictureOutlined />}
+                        color={promoImgsCount > 0 ? 'purple' : 'default'}
+                        style={{ borderRadius: 12, fontSize: 12, padding: '1px 8px' }}
+                      >
+                        Promo Img: {promoImgsCount}
+                      </Tag>
+                      <Tag
+                        icon={<VideoCameraOutlined />}
+                        color={videosCount > 0 ? 'cyan' : 'default'}
+                        style={{ borderRadius: 12, fontSize: 12, padding: '1px 8px' }}
+                      >
+                        Videos: {videosCount}
+                      </Tag>
+                      <Tag
+                        icon={isFeatured ? <StarFilled /> : <StarOutlined />}
+                        color={isFeatured ? 'gold' : 'default'}
+                        style={{ borderRadius: 12, fontSize: 12, padding: '1px 8px' }}
+                      >
+                        {isFeatured ? 'Featured' : 'Not Featured'}
+                      </Tag>
+                      <Tag
+                        icon={<StarFilled style={{ color: item.rating != null ? '#faad14' : undefined }} />}
+                        color={item.rating != null ? 'orange' : 'default'}
+                        style={{ borderRadius: 12, fontSize: 12, padding: '1px 8px' }}
+                      >
+                        Rating: {item.rating != null ? Number(item.rating).toFixed(1) : 'None'}
+                      </Tag>
+                      <Tag
+                        icon={<TrophyOutlined />}
+                        color={rank != null ? 'geekblue' : 'default'}
+                        style={{ borderRadius: 12, fontSize: 12, padding: '1px 8px' }}
+                      >
+                        SmartDine Rank: {rank != null ? `#${rank}` : 'None'}
+                      </Tag>
+                      <Tag
+                        icon={<AppstoreOutlined />}
+                        color={hasCombo ? 'green' : 'default'}
+                        style={{ borderRadius: 12, fontSize: 12, padding: '1px 8px' }}
+                      >
+                        {hasCombo ? `Combos: Yes (${comboCount})` : 'Combos: No'}
+                      </Tag>
+                    </Space>
+                  </div>
                 </Card>
               );
             })}
@@ -203,8 +295,122 @@ export default function MenuPage() {
     return panels;
   }, [sorted, categoryMap]);
 
+  const selectOptions = useMemo(() => {
+    return collapseItems.map(p => ({ label: p.categoryName, value: p.key }));
+  }, [collapseItems]);
+
+  // Scroll observation
+  useEffect(() => {
+    if (!collapseItems.length) return;
+
+    let ticking = false;
+    const handleScroll = (e) => {
+      // Ignore scroll events originating from the Select dropdown itself
+      if (e && e.target && e.target.className && typeof e.target.className === 'string' && e.target.className.includes('rc-virtual-list')) {
+        return;
+      }
+
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          let current = null;
+          for (const p of collapseItems) {
+            const el = document.getElementById(`cat-${p.key}`);
+            if (el) {
+              const rect = el.getBoundingClientRect();
+              if (rect.top <= 200) {
+                current = p.key;
+              }
+            }
+          }
+          if (!current && collapseItems.length > 0) current = collapseItems[0].key;
+
+          setActiveCategory(prev => current && prev !== current ? current : prev);
+
+          // Check scroll position to toggle 'Go to Top' button
+          const currentScroll = window.scrollY || document.documentElement.scrollTop;
+          setShowGoTop(currentScroll > 200);
+
+          ticking = false;
+        });
+        ticking = true;
+      }
+    };
+
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, true);
+    return () => window.removeEventListener('scroll', handleScroll, true);
+  }, [collapseItems]);
+
+  const handleCategorySelect = (key) => {
+    setActiveCategory(key);
+    const el = document.getElementById(`cat-${key}`);
+    if (el) {
+      // Find the scrollable ancestor
+      let parent = el.parentElement;
+      while (parent && parent !== document.documentElement && parent !== document.body) {
+        const style = window.getComputedStyle(parent);
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+          break;
+        }
+        parent = parent.parentElement;
+      }
+
+      const scrollParent = (parent && parent !== document.documentElement && parent !== document.body) ? parent : window;
+      const stickyOffset = 140; // offset to avoid header hiding under both sticky bars
+
+      if (scrollParent === window) {
+        const y = el.getBoundingClientRect().top + window.scrollY - stickyOffset;
+        window.scrollTo({ top: y, behavior: 'smooth' });
+      } else {
+        const y = el.getBoundingClientRect().top + scrollParent.scrollTop - scrollParent.getBoundingClientRect().top - stickyOffset;
+        scrollParent.scrollTo({ top: y, behavior: 'smooth' });
+      }
+    }
+  };
+
   return (
     <div style={{ paddingRight: 8 }}>
+      {/* Sticky Category Header */}
+      {!isLoading && !isCategoriesLoading && !isError && items.length > 0 && (
+        <div style={{
+          position: 'sticky',
+          top: 57,
+          zIndex: 9,
+          background: '#fafafa',
+          padding: '12px 16px',
+          borderRadius: 8,
+          border: '1px solid #d9d9d9',
+          marginBottom: 16,
+          boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <Text strong style={{ margin: 0 }}>Jump to Category:</Text>
+            <Select
+              style={{ width: 300 }}
+              value={activeCategory}
+              onChange={handleCategorySelect}
+              options={selectOptions}
+              placeholder="Select a category"
+              showSearch
+              optionFilterProp="label"
+            />
+          </div>
+
+          {showGoTop && (
+            <Button
+              type="default"
+              icon={<ArrowUpOutlined />}
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            >
+              Go to Top
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Loading */}
       {(isLoading || isCategoriesLoading) && (
         <div style={{ padding: 12 }}>

@@ -94,6 +94,7 @@ const normalizeItem = (x = {}) => {
   const posId = x.posId ?? null;
   const status = x.status ?? 'active';
   const isRestaurantRecommended = !!(
+    (x.featured && (x.featured.status === 'active' || x.featured.status === 'scheduled')) ??
     x.isRestaurantRecommended ??
     x.isRecommended ??
     x.isRestaurantRecomended ??
@@ -130,7 +131,9 @@ const normalizeItem = (x = {}) => {
     variations: Array.isArray(x.variations) ? x.variations : [],
     addonGroups: Array.isArray(x.addonGroups) ? x.addonGroups : [],
     defaultVariationPosId: x.defaultVariationPosId ?? null,
-    smartDineRank: x.smartDineRank ?? null
+    smartDineRank: x.smartDineRank ?? null,
+    smartDineScore: typeof x.smartDineScore === 'number' ? x.smartDineScore : (x.smartDineScore != null && !isNaN(Number(x.smartDineScore)) ? Number(x.smartDineScore) : null),
+    rating: typeof x.rating === 'number' ? x.rating : (x.rating != null && !isNaN(Number(x.rating)) ? Number(x.rating) : null)
   };
 };
 
@@ -177,7 +180,11 @@ export async function updateMenuItem (restaurantId, itemId, payload) {
     if ('isRestaurantPromoted' in next) delete next.isRestaurantPromoted;
 
     if (recValue !== undefined) {
-      next.isRestaurantRecommended = Boolean(recValue);
+      next.featured = {
+        status: Boolean(recValue) ? 'active' : 'inactive',
+        expiresAt: null
+      };
+      delete next.isRestaurantRecommended;
     }
 
     if ('tags' in next && !('labels' in next)) {

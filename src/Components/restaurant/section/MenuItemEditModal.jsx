@@ -4,6 +4,7 @@ import {
   Tabs,
   Form,
   Input,
+  InputNumber,
   Space,
   Button,
   Typography,
@@ -29,7 +30,8 @@ import {
   DeleteOutlined,
   SaveOutlined,
   InboxOutlined,
-  PlusOutlined
+  PlusOutlined,
+  StarFilled
 } from '@ant-design/icons';
 import ManageImagesModal from './ManageImagesModal';
 import { coerceImages, getPrimaryMenuUrl } from '../../../utils/images';
@@ -86,7 +88,9 @@ export default function MenuItemEditModal({
       );
       setIsRecommended(recommended);
       descriptionForm.setFieldsValue({
-        description: item.description ?? ''
+        name: item.name ?? '',
+        description: item.description ?? '',
+        rating: item.rating != null ? Number(item.rating) : undefined
       });
       setVideoFileList([]);
       setActiveTab('description');
@@ -107,7 +111,7 @@ export default function MenuItemEditModal({
   const videos = Array.isArray(currentItem?.videos) ? currentItem.videos : [];
 
   // ==========================================
-  // TAB 1: DESCRIPTION (Updated independently)
+  // TAB 1: DETAILS (Name & Description)
   // ==========================================
   const handleSaveDescription = async () => {
     try {
@@ -115,15 +119,29 @@ export default function MenuItemEditModal({
       setSavingDescription(true);
 
       const payload = {
+        name: values.name?.trim() ?? '',
         description: values.description?.trim() ?? '',
         isRestaurantRecommended: Boolean(isRecommended),
         isRestaurantRecomended: Boolean(isRecommended)
       };
 
-      const updated = await updateMenuItem(restaurantId, itemId, payload);
-      message.success('Description updated successfully');
+      if (values.rating !== undefined && values.rating !== null && values.rating !== '') {
+        payload.rating = Number(values.rating);
+      } else {
+        payload.rating = null;
+      }
 
-      const merged = { ...currentItem, ...updated, description: payload.description, isRestaurantRecommended: payload.isRestaurantRecommended };
+      const updated = await updateMenuItem(restaurantId, itemId, payload);
+      message.success('Item details updated successfully');
+
+      const merged = {
+        ...currentItem,
+        ...updated,
+        name: payload.name,
+        description: payload.description,
+        isRestaurantRecommended: payload.isRestaurantRecommended,
+        rating: payload.rating
+      };
       setCurrentItem(merged);
       onItemUpdated?.(merged);
     } catch (e) {
@@ -226,7 +244,7 @@ export default function MenuItemEditModal({
       label: (
         <span>
           <FileTextOutlined style={{ marginRight: 6 }} />
-          Description
+          Details
         </span>
       ),
       children: (
@@ -275,8 +293,58 @@ export default function MenuItemEditModal({
             </Checkbox>
           </div>
 
-          {/* Description Form */}
+          {/* Details Form */}
           <Form form={descriptionForm} layout="vertical">
+            <Row gutter={16}>
+              <Col xs={24} sm={16}>
+                <Form.Item
+                  label={<Text strong>Dish / Item Name</Text>}
+                  name="name"
+                  rules={[
+                    { required: true, message: 'Please enter dish name' },
+                    { whitespace: true, message: 'Dish name cannot be empty' }
+                  ]}
+                  extra="Local override name displayed to customers on the digital menu."
+                >
+                  <Input
+                    placeholder="E.g., Crispy Paneer Cubes"
+                    maxLength={100}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={8}>
+                <Form.Item
+                  label={<Text strong>Rating (0.0 - 5.0)</Text>}
+                  name="rating"
+                  rules={[
+                    {
+                      validator: (_, value) => {
+                        if (value === undefined || value === null || value === '') {
+                          return Promise.resolve();
+                        }
+                        const num = Number(value);
+                        if (isNaN(num) || num < 0 || num > 5) {
+                          return Promise.reject(new Error('Rating must be between 0 and 5'));
+                        }
+                        return Promise.resolve();
+                      }
+                    }
+                  ]}
+                  extra="Customer rating score."
+                >
+                  <InputNumber
+                    min={0}
+                    max={5}
+                    step={0.1}
+                    precision={1}
+                    placeholder="E.g., 4.8"
+                    prefix={<StarFilled style={{ color: '#faad14' }} />}
+                    style={{ width: '100%' }}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+
             <Form.Item
               label={<Text strong>Dish Description</Text>}
               name="description"
@@ -297,7 +365,7 @@ export default function MenuItemEditModal({
                 loading={savingDescription}
                 onClick={handleSaveDescription}
               >
-                Save Description
+                Save Details
               </Button>
             </div>
           </Form>
@@ -616,7 +684,7 @@ export default function MenuItemEditModal({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: 24 }}>
             <Space size="middle">
               <span style={{ fontSize: 16, fontWeight: 600 }}>
-                {item?.name ? `Edit · ${item.name}` : 'Edit Menu Item'}
+                {(currentItem?.name || item?.name) ? `Edit · ${currentItem?.name || item?.name}` : 'Edit Menu Item'}
               </span>
               {item?.category && (
                 <Tag color="default" style={{ borderRadius: 12 }}>

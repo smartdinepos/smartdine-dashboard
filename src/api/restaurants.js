@@ -15,6 +15,7 @@ function normalizeId (doc) {
 function normalizeRestaurant (r) {
   const _id = normalizeId(r);
   return {
+    ...r,
     _id,
     id: _id,
     name: r.name ?? '',
@@ -23,8 +24,8 @@ function normalizeRestaurant (r) {
   };
 }
 
-export async function fetchRestaurants () {
-  const res = await api.get('/restaurants');
+export async function fetchRestaurants (params = {}) {
+  const res = await api.get('/restaurants', { params });
   // Accept either { data: { restaurants: [...] } } or raw array
   const list = Array.isArray(res.data?.data?.restaurants)
     ? res.data.data.restaurants
@@ -33,4 +34,20 @@ export async function fetchRestaurants () {
       : [];
 
   return list.map(normalizeRestaurant);
+}
+
+export async function createRestaurant (payload) {
+  const res = await api.post('/restaurants', payload);
+  const created = res.data?.data?.restaurant ?? res.data?.data ?? res.data;
+  return created ? normalizeRestaurant(created) : null;
+}
+
+export async function updateRestaurant (restaurantId, payload) {
+  const res = await api.patch(`/restaurants/${restaurantId}`, payload);
+  const updated = res.data?.data?.restaurant ?? res.data?.data ?? res.data;
+  return updated ? normalizeRestaurant(updated) : null;
+}
+
+export async function deleteRestaurant (restaurantId) {
+  await api.delete(`/restaurants/${restaurantId}`);
 }

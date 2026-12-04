@@ -2,14 +2,17 @@ import { Typography, Space, Button } from 'antd';
 import { useMatches, Link } from 'react-router-dom';
 const { Title } = Typography;
 
-function getSectionTitle (matches) {
+function getSectionTitle(matches) {
   const m = [...matches].reverse().find(x => x.handle?.title);
   return m?.handle?.title ?? '';
 }
 
-export default function Topbar () {
+export default function Topbar() {
   const matches = useMatches();
+  console.log(matches);
   const title = getSectionTitle(matches);
+  console.log(title);
+
 
   return (
     <div

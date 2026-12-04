@@ -636,11 +636,17 @@ Updates details and configurations for a menu item (such as promotional recommen
 ##### Request Body Fields (`application/json`)
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
+| `name` | String | No | Custom / local override name for the menu item |
 | `description` | String | No | Updated description text |
-| `isRestaurantRecommended` | Boolean | No | Whether the restaurant promotes this item (max 2 per category) |
+| `labels` | Array<String> | No | Array of tags / labels (e.g. `["Vegetarian", "Chef Special"]`) |
+| `featured` | Object | No | Recommendation state: `{ status: "active" \| "inactive" \| "scheduled", expiresAt: ISO_Date \| null }` |
+| `isRestaurantRecommended` | Boolean | No | Legacy promotional flag (bridges to `featured.status`) |
 | `categoryId` | String | No | Category ObjectId assignment |
-| `comboItems` | Array | No | Upsell combo items: `[{ id: String, quantity: Number, smartDineRank: Number }]` |
+| `comboItems` | Array | No | Upsell combo items: `[{ id: String, quantity: Number, smartDineRank?: Number, smartDineScore?: Number }]` |
+| `smartDineScore` | Number | No | Recommendation relevance score (e.g. `85.5`) |
+| `rating` | Number | No | Customer rating score override (e.g. `4.8`, 0.0 - 5.0) |
 | `images` | Array | No | Active image variant references: `[{ id: String, type: String, url: String }]` |
+| `videos` | Array | No | Active promotional video references: `[{ id: String, type: String, url: String }]` |
 
 ##### HTTP Request
 ```http
@@ -651,28 +657,22 @@ Content-Type: application/json
 Accept: application/json
 
 {
-  "description": "Updated gourmet paneer tikka served with mint chutney",
-  "isRestaurantRecommended": true,
-  "categoryId": "60c72b2f9b1d8b001c8e4d2a",
+  "name": "Crispy Paneer Cubes",
+  "description": "Crispy paneer cubes tossed in rich spices",
+  "labels": ["Vegetarian", "Chef Special"],
+  "featured": {
+    "status": "active",
+    "expiresAt": "2026-09-10T22:00:00.000Z"
+  },
   "comboItems": [
     {
       "id": "60c72b2f9b1d8b001c8e4d45",
       "quantity": 1,
-      "smartDineRank": 1
-    },
-    {
-      "id": "60c72b2f9b1d8b001c8e4d46",
-      "quantity": 1,
-      "smartDineRank": 2
+      "smartDineScore": 80.0
     }
   ],
-  "images": [
-    {
-      "id": "img_01",
-      "type": "menu",
-      "url": "https://assets.smartdine.xyz/images/paneer-tikka-menu.jpg"
-    }
-  ]
+  "smartDineScore": 85.5,
+  "rating": 4.8
 }
 ```
 

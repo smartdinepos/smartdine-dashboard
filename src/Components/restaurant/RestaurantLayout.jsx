@@ -6,7 +6,7 @@ import Topbar from './Topbar';
 
 const { Sider, Content } = Layout;
 
-export default function RestaurantLayout () {
+export default function RestaurantLayout() {
   const { rid } = useParams();
   const { state } = useLocation();
   const restaurant = state?.restaurant;
